@@ -5,7 +5,7 @@ from sqlalchemy import (
 )
 
 
-def param_check(result: CursorResult, named_tuple: type[NamedTuple]):
+def param_check(result: CursorResult, named_tuple: type[NamedTuple]) -> None:
     """
     This is a deceivingly simple check to ensure that the database query
     result matches the data type we expect to marshal it to.
