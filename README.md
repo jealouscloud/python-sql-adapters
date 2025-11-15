@@ -61,3 +61,7 @@ class DemoAdapter(sql.SqliteAdapter):
         data = self.read_values(result, returns.select_result)
         return next(data)
 ```
+
+
+# Dialects supported
+* Sqlite
