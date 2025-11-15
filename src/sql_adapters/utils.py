@@ -1,12 +1,7 @@
 from typing import NamedTuple
-from . import sqlite as sqlite
 
 from sqlalchemy import (
-    CursorResult as CursorResult,
-    delete as delete,
-    insert as insert,
-    select as select,
-    update as update,
+    CursorResult,
 )
 
 
