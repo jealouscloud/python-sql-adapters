@@ -1,15 +1,27 @@
 from abc import ABC, abstractmethod
-from typing import Any, Iterator, NamedTuple, Optional, TypeVar
+from types import TracebackType
+from typing import (
+    Any,
+    Iterator,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Self,
+    Sequence,
+    Type,
+    TypeVar,
+)
 
 from sqlalchemy import CursorResult, Executable
 from sqlalchemy.engine import Connection
 from sqlalchemy.engine.interfaces import (
     CoreExecuteOptionsParameter,
-    _CoreAnyExecuteParams,
 )
 
 from .utils import param_check
 
+# This is just a redefinition of the sqlalchemy type  _CoreAnyExecuteParams
+AnyExecuteParams = Mapping[str, Any] | Sequence[Mapping[str, Any]]
 T = TypeVar("T", bound=NamedTuple)
 
 
@@ -29,10 +41,12 @@ class Connector(ABC):
     def execute(
         self,
         statement: Executable,
-        parameters: Optional[_CoreAnyExecuteParams] = None,
-        execution_options: Optional[CoreExecuteOptionsParameter] = None,
-        *args,
-        **kwargs,
+        parameters: AnyExecuteParams | None = None,
+        execution_options: Mapping[str, Any]
+        | CoreExecuteOptionsParameter
+        | None = None,
+        *args: Any,
+        **kwargs: Any,
     ) -> CursorResult[Any]:
         """
         Execute a SQL statement.  
@@ -55,7 +69,7 @@ class Connector(ABC):
         return result
 
     def read_values(
-        self, result: CursorResult, result_type: type[T]
+        self, result: CursorResult[Any], result_type: type[T]
     ) -> Iterator[T]:
         """
         Translate result rows into NamedTuple of given type.
@@ -73,10 +87,12 @@ class Connector(ABC):
         self,
         result_type: type[T],
         statement: Executable,
-        parameters: Optional[_CoreAnyExecuteParams] = None,
-        execution_options: Optional[CoreExecuteOptionsParameter] = None,
-        *args,
-        **kwargs,
+        parameters: AnyExecuteParams | None = None,
+        execution_options: Mapping[str, Any]
+        | CoreExecuteOptionsParameter
+        | None = None,
+        *args: Any,
+        **kwargs: Any,
     ) -> Iterator[T]:
         """
         Execute a statement and yield results as NamedTuple of given type.
@@ -100,12 +116,17 @@ class Connector(ABC):
         return self.read_values(result, result_type)
 
     @abstractmethod
-    def __enter__(self):
+    def __enter__(self) -> Self:
         """Establish a connection to the database and start transaction"""
         return self
 
     @abstractmethod
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> None:
         """
         Close the connection to the database,
         committing or rolling back transaction

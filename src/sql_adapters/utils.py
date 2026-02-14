@@ -1,11 +1,13 @@
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from sqlalchemy import (
     CursorResult,
 )
 
 
-def param_check(result: CursorResult, named_tuple: type[NamedTuple]) -> None:
+def param_check(
+    result: CursorResult[Any], named_tuple: type[NamedTuple]
+) -> None:
     """
     This is a deceivingly simple check to ensure that the database query
     result matches the data type we expect to marshal it to.
