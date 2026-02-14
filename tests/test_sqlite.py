@@ -1,15 +1,11 @@
 from datetime import datetime
-from turtle import st
 from typing import Literal, NamedTuple
 
 import sql_adapters.sqlite as sql
-from sql_adapters import (
-    Column,
-    declarative_base,
-    delete,
+from sql_adapters import Column, declarative_base
+from sql_adapters.sqlite import (
     insert,
     select,
-    text,
     update,
 )
 

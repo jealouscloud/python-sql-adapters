@@ -9,10 +9,22 @@ It also enables foregin key constraints and uses WAL mode.
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal, Mapping, Optional
+from types import TracebackType
+from typing import Any, Literal, Mapping, Optional, Self, Type
 
 import sqlalchemy
-from sqlalchemy import text
+from sqlalchemy import Engine, text
+
+# ruff: noqa: I001
+from sqlalchemy import (
+    delete as delete,
+    select as select,
+    update as update,
+)
+
+# sqlite has custom upsert syntax
+from sqlalchemy.dialects.sqlite import insert as insert
+
 from sqlalchemy.dialects.sqlite import (
     BLOB as BLOB,
 )
@@ -78,18 +90,18 @@ class _Config:
         Default keyword arguments passed to SQLAlchemy engine.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.data_dir: Optional[Path | str] = None
-        self.default_engine_kwargs = {"pool_size": 100}
+        self.default_engine_kwargs: dict[str, Any] = {"pool_size": 100}
 
 
-Config = _Config()
+Config: _Config = _Config()
 
 # cache of created engines
-CONNECTORS = {}
+CONNECTORS: dict[str, Engine] = {}
 
 
-class TZDateTime(TypeDecorator):
+class TZDateTime(TypeDecorator[datetime]):
     """
     This is a custom SQLAlchemy type for storing timezone-aware datetimes
     in SQLite.
@@ -100,26 +112,31 @@ class TZDateTime(TypeDecorator):
     impl = INTEGER
     cache_ok = True
 
-    def process_bind_param(self, value, dialect):
+    def process_bind_param(
+        self, value: Optional[datetime | int | float], dialect: Any
+    ) -> Optional[int]:
         if isinstance(value, datetime):
-            if value is not None:
-                if value.tzinfo is None:
-                    raise ValueError("Naive datetimes not allowed!")
-                # UTC timestamp
-                return int(value.timestamp() * 1_000_000)
+            if value.tzinfo is None:
+                raise ValueError("Naive datetimes not allowed!")
+            # UTC timestamp
+            return int(value.timestamp() * 1_000_000)
         elif isinstance(value, (int | float)):
             return int(value * 1_000_000)
+        elif value is None:
+            return None
         else:
             raise ValueError(f"Invalid datetime type provided {type(value)}")
+        return None
 
-    def process_result_value(self, value, dialect):
+    def process_result_value(
+        self, value: Optional[int], dialect: Any
+    ) -> Optional[datetime]:
         if value is not None:
-            # This will parse offset-aware ISO strings
             return datetime.fromtimestamp(value / 1_000_000).astimezone()
         return value
 
 
-def _resolve_path(title) -> Path:
+def _resolve_path(title: str) -> Path:
     global Config
     if Config.data_dir is None:
         raise RuntimeError(
@@ -142,13 +159,13 @@ class SqliteAdapter(Connector):
     To be inherited by a user adapter class.
     """
 
-    ENGINES = {}
+    ENGINES: dict[str, Engine] = {}
 
     def __init__(
         self,
-        path,
+        path: str,
         mode: Literal["ro", "rw"] = "rw",
-        timeout=5,
+        timeout: int = 5,
         enable_foreign_keys: bool = True,
         wal_mode: bool = True,
         engine_kwargs: Optional[Mapping[str, Any]] = None,
@@ -164,12 +181,12 @@ class SqliteAdapter(Connector):
         :param engine_kwargs: Additional engine parameters passed to SQLAlchemy
         """
         if Path(path).is_absolute():
-            self.path = Path(path)
+            self.path: Path = Path(path)
         else:
             self.path = _resolve_path(path)
 
         # hold the open conn if we have one
-        self.conn: Optional[Connection] = None
+        self.conn: Connection | None = None
 
         self.mode = mode
         self.timeout = timeout
@@ -208,7 +225,7 @@ class SqliteAdapter(Connector):
 
         return f"{self.path}?mode={mode}&timeout={self.timeout}"
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         """Establish a connection to the SQLite database"""
         if self.conn:
             raise RuntimeError(
@@ -227,7 +244,12 @@ class SqliteAdapter(Connector):
 
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> None:
         if self.conn:
             if exc_type is None and exc_val is None:
                 self.conn.commit()
