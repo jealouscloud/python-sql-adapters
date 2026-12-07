@@ -1,6 +1,9 @@
 from datetime import datetime
 from typing import Literal, NamedTuple
 
+import pytest
+from sqlalchemy.exc import OperationalError
+
 import sql_adapters.sqlite as sql
 from sql_adapters import Column, declarative_base
 from sql_adapters.sqlite import (
@@ -88,3 +91,40 @@ def test_sqlite_adapter(tmp_path):
         result = adapter.execute(ts)
         r = result.one()
         assert r[0] == now
+
+
+def test_sqlite_read_only_rejects_writes(tmp_path):
+    sql.Config.data_dir = tmp_path
+    _TestAdapter.init()
+
+    with _TestAdapter(read_only=False) as adapter:
+        adapter.add_item("written_rw")
+
+    with _TestAdapter(read_only=True) as adapter:
+        assert adapter.get_item(1).name == "written_rw"
+
+    with pytest.raises(OperationalError, match="readonly"):
+        with _TestAdapter(read_only=True) as adapter:
+            adapter.add_item("should_fail")
+
+
+def test_sqlite_read_only_missing_file_not_created(tmp_path):
+    sql.Config.data_dir = tmp_path
+
+    with pytest.raises(OperationalError):
+        with _TestAdapter(read_only=True):
+            pass
+    assert not (tmp_path / "test.db").exists()
+
+
+def test_sqlite_path_with_uri_special_chars(tmp_path):
+    db_dir = tmp_path / "odd?dir#100%"
+    db_dir.mkdir()
+    sql.Config.data_dir = db_dir
+    _TestAdapter.init()
+
+    with _TestAdapter(read_only=False) as adapter:
+        adapter.add_item("odd")
+    with _TestAdapter(read_only=True) as adapter:
+        assert adapter.get_item(1).name == "odd"
+    assert (db_dir / "test.db").exists()

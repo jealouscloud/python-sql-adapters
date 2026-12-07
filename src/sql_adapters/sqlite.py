@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal, Mapping, Optional, Self, Type
+from urllib.parse import quote
 
 import sqlalchemy
 from sqlalchemy import Engine, text
@@ -223,7 +224,13 @@ class SqliteAdapter(Connector):
         if mode == "rw":
             mode = "rwc"  # read/write/create
 
-        return f"{self.path}?mode={mode}&timeout={self.timeout}"
+        # mode is a SQLite URI parameter, not a pysqlite one: SQLAlchemy only
+        # forwards it when uri=true, otherwise it is silently dropped and the
+        # file opens read/write. timeout and uri are consumed by SQLAlchemy
+        # as driver kwargs; the rest stays on the file: URI.
+        # Quote the path so ?, # and % in it aren't parsed as URI syntax.
+        path = quote(str(self.path), safe="/")
+        return f"file:{path}?mode={mode}&timeout={self.timeout}&uri=true"
 
     def __enter__(self) -> Self:
         """Establish a connection to the SQLite database"""
@@ -234,7 +241,9 @@ class SqliteAdapter(Connector):
 
         self.conn = self.engine.connect()
         # conn.__enter__()  # start transaction
-        if self.wal_mode:
+        # Switching journal mode is a write; on a ro connection it fails unless
+        # the database is already in WAL. A writer is responsible for setting it.
+        if self.wal_mode and self.mode != "ro":
             # WAL generally more efficient for concurrent reads/writes
             self.conn.execute(text("PRAGMA journal_mode=WAL"))
 
